@@ -14,7 +14,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.URL
 
-private const val LATEST = "https://api.github.com/repos/luispccoloma-creator/OPEN-CLEANER/releases/latest"
+private const val LATEST = "https://api.github.com/repos/luispccoloma-creator/TECNOCLEANER/releases/latest"
 
 @Composable
 fun UpdateButton() {
