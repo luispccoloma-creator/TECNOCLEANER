@@ -99,7 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearOwnCache() = work {
         val b = withContext(Dispatchers.IO) { Scanner.clearOwnCache(getApplication<Application>()) }
-        message = "Caché de OpenCleaner limpiada: ${Scanner.fmtSize(b)}"
+        message = "Caché de Tecno Cleaner limpiada: ${Scanner.fmtSize(b)}"
     }
 
     fun deleteSelected(sel: Sel) = work { applyDelete(sel.ids) }

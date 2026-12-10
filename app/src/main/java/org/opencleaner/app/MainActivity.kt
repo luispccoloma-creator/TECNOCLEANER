@@ -108,8 +108,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF90CAF9))
-                else lightColorScheme(primary = Blue, background = Color(0xFFF2F4F7), surface = Color(0xFFF2F4F7))) {
+            MaterialTheme(colorScheme = lightColorScheme(
+                primary = Color(0xFF2F73F0), background = Color(0xFFF7F9FC), surface = Color(0xFFF7F9FC)
+            )) {
                 App(vm, onRequestPermission = { requestAllFiles(this) }, onRequestNotif = { askNotif() })
             }
         }
@@ -125,19 +126,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("OpenCleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp")
+    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp")
     BackHandler(enabled = tab != 0) { tab = 0 }
 
     Scaffold(topBar = {
-        Surface(color = Blue, contentColor = Color.White) {
+        Surface(color = Color.White) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (tab != 0) TextButton(onClick = { tab = 0 }) {
-                    Text("←", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    Text("←", style = MaterialTheme.typography.titleLarge)
                 } else Spacer(Modifier.width(12.dp))
-                Text(titles[tab], style = MaterialTheme.typography.titleLarge)
+                Text(titles[tab], Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (tab == 0) UpdateButton()
             }
         }
     }) { pad ->
@@ -180,36 +182,19 @@ fun PermissionCard(onRequest: () -> Unit) {
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Se necesita acceso a los archivos", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Para buscar y borrar archivos, OpenCleaner necesita el permiso de acceso a todos los " +
-                "archivos. Todo ocurre en tu teléfono: la app no tiene permiso de Internet."
+            "Para buscar y borrar archivos, Tecno Cleaner necesita el permiso de acceso a todos los " +
+                "archivos. Todo ocurre en tu teléfono: Internet solo se usa para buscar actualizaciones."
         )
         Button(onClick = onRequest) { Text("Conceder permiso") }
     }
 }
 
 @Composable
-fun Ring(fraction: Float, label: String, detail: String) {
-    val color = MaterialTheme.colorScheme.primary
-    Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = 18.dp.toPx()
-            val area = Size(size.width - w, size.height - w)
-            val origin = Offset(w / 2, w / 2)
-            drawArc(color.copy(alpha = 0.18f), 0f, 360f, false, origin, area, style = Stroke(w))
-            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, origin, area, style = Stroke(w, cap = StrokeCap.Round))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
 fun Tile(icon: String, title: String, modifier: Modifier, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = modifier) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(icon, style = MaterialTheme.typography.headlineMedium)
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon)
+            Spacer(Modifier.width(8.dp))
             Text(title, maxLines = 1)
         }
     }
@@ -217,35 +202,42 @@ fun Tile(icon: String, title: String, modifier: Modifier, onClick: () -> Unit) {
 
 @Composable
 fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
-    val ctx = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         vm.info?.let { i ->
-            val used = i.storageTotal - i.storageFree
-            val f = Scanner.frac(used, i.storageTotal)
-            Ring(f, "${(f * 100).toInt()}%", "${Scanner.fmtSize(used)} de ${Scanner.fmtSize(i.storageTotal)}")
-            Text("RAM ${(Scanner.frac(i.ramTotal - i.ramFree, i.ramTotal) * 100).toInt()}%   |   Batería ${i.batteryPct}%   |   ${"%.1f".format(i.batteryTempC)} °C")
-        }
-        Button(
-            onClick = { open(1); if (vm.hasPermission && !vm.busy) vm.scanJunk() },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)
-        ) { Text("Analizar", style = MaterialTheme.typography.titleLarge) }
-        val half = @Composable { a: Triple<String, String, Int>, b: Triple<String, String, Int> ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(a, b).forEach { (icon, title, dest) -> Tile(icon, title, Modifier.weight(1f)) { open(dest) } }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Espacio libre")
+                    Text(Scanner.fmtSize(i.storageFree), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    LinearProgressIndicator(
+                        progress = { Scanner.frac(i.storageTotal - i.storageFree, i.storageTotal) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).height(10.dp)
+                    )
+                    Text("RAM ${(Scanner.frac(i.ramTotal - i.ramFree, i.ramTotal) * 100).toInt()}%  |  Batería ${i.batteryPct}%", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { open(1); if (vm.hasPermission && !vm.busy) vm.scanJunk() },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) { Text("LIMPIEZA RÁPIDA", fontWeight = FontWeight.Bold) }
+                }
             }
         }
-        Tile("💬", "Limpiar WhatsApp", Modifier.fillMaxWidth()) { open(6); if (vm.hasPermission && !vm.busy) vm.scanWhatsApp() }
-        half(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3))
-        half(Triple("📱", "Apps", 4), Triple("⏰", "Programar", 5))
-        TextButton(onClick = { vm.clearOwnCache() }, enabled = !vm.busy) { Text("Limpiar caché de OpenCleaner") }
-        TextButton(onClick = {
-            try { ctx.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } catch (e: Exception) { }
-        }) { Text("Ajustes de almacenamiento del sistema") }
+        listOf(
+            listOf(Triple("💬", "WhatsApp", 6), Triple("📦", "Grandes", 2)),
+            listOf(Triple("👯", "Duplicados", 3), Triple("📱", "Apps", 4))
+        ).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (icon, title, dest) ->
+                    Tile(icon, title, Modifier.weight(1f)) {
+                        open(dest)
+                        if (dest == 6 && vm.hasPermission && !vm.busy) vm.scanWhatsApp()
+                    }
+                }
+            }
+        }
+        Tile("⏰", "Limpieza automática", Modifier.fillMaxWidth()) { open(5) }
     }
 }
 

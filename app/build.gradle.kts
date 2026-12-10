@@ -12,8 +12,19 @@ android {
         applicationId = "org.opencleaner.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 2
         versionName = "1.1.0"
+    }
+    signingConfigs {
+        getByName("debug") {
+            val ks = rootProject.file("firma.jks")
+            if (ks.length() > 0) {
+                storeFile = ks
+                storePassword = System.getenv("KEY_PASSWORD")
+                keyAlias = "tecno"
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         release { isMinifyEnabled = false }

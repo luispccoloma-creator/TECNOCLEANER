@@ -93,7 +93,7 @@ private fun notifyDone(ctx: Context, s: CleanSummary) {
     else "${s.count} elementos · ${Scanner.fmtSize(s.bytes)} liberados"
     val n = Notification.Builder(ctx, "auto_clean")
         .setSmallIcon(android.R.drawable.ic_menu_delete)
-        .setContentTitle("OpenCleaner")
+        .setContentTitle("Tecno Cleaner")
         .setContentText(text)
         .setAutoCancel(true)
         .build()
