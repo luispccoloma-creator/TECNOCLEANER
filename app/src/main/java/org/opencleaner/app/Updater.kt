@@ -21,7 +21,11 @@ fun UpdateButton() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    TextButton(enabled = !busy, onClick = {
+    androidx.compose.material3.Button(
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = androidx.compose.ui.graphics.Color(0xFFFFC93C),
+            contentColor = androidx.compose.ui.graphics.Color.Black
+        ), enabled = !busy, onClick = {
         scope.launch {
             busy = true
             try { update(ctx) } catch (e: Exception) { toast(ctx, "No se pudo actualizar: ${e.message}") }

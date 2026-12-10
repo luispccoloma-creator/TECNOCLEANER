@@ -61,6 +61,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.io.File
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -137,10 +146,31 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
             ) {
                 if (tab != 0) TextButton(onClick = { tab = 0 }) {
                     Text("←", style = MaterialTheme.typography.titleLarge)
-                } else Spacer(Modifier.width(12.dp))
+                } else {
+                    Spacer(Modifier.width(12.dp))
+                    Image(painterResource(R.drawable.ic_tecno), null, Modifier.size(40.dp).clip(CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(titles[tab], Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (tab == 0) UpdateButton()
+                Spacer(Modifier.width(8.dp))
             }
+        }
+    }, bottomBar = {
+        val ctx = LocalContext.current
+        NavigationBar(containerColor = Color.White) {
+            listOf(Triple("🏠", "Inicio", 0), Triple("💬", "WhatsApp", 6), Triple("🗄️", "Espacio", -1), Triple("📱", "Apps", 4))
+                .forEach { (icon, label, dest) ->
+                    NavigationBarItem(
+                        selected = tab == dest,
+                        onClick = {
+                            if (dest >= 0) tab = dest
+                            else ctx.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                            if (dest == 6 && vm.hasPermission && !vm.busy) vm.scanWhatsApp()
+                        },
+                        icon = { Text(icon) }, label = { Text(label, maxLines = 1) }
+                    )
+                }
         }
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -191,32 +221,44 @@ fun PermissionCard(onRequest: () -> Unit) {
 
 @Composable
 fun Tile(icon: String, title: String, modifier: Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(icon)
-            Spacer(Modifier.width(8.dp))
-            Text(title, maxLines = 1)
+    Card(onClick = onClick, modifier = modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(40.dp).background(Color(0xFFEBEDF0), CircleShape), contentAlignment = Alignment.Center) { Text(icon) }
+            Text(title, maxLines = 1, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
+fun SummaryRow(dot: Color, label: String, bytes: Long) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(dot, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(label, Modifier.weight(1f))
+        Text(Scanner.fmtSize(bytes))
+    }
+}
+
+@Composable
 fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
+    LaunchedEffect(vm.hasPermission) { if (vm.hasPermission && vm.junk.isEmpty() && !vm.busy) vm.scanJunk() }
+    val junk = vm.junk.sumOf { it.size }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         vm.info?.let { i ->
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Espacio libre")
                     Text(Scanner.fmtSize(i.storageFree), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    LinearProgressIndicator(
-                        progress = { Scanner.frac(i.storageTotal - i.storageFree, i.storageTotal) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).height(10.dp)
-                    )
-                    Text("RAM ${(Scanner.frac(i.ramTotal - i.ramFree, i.ramTotal) * 100).toInt()}%  |  Batería ${i.batteryPct}%", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
+                    Text("Libere hasta ${Scanner.fmtSize(junk)}")
+                    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(14.dp)
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFF9DC4B), Color(0xFFFF7A00))), CircleShape))
+                    SummaryRow(Color(0xFF2F73F0), "Archivos innecesarios", junk)
+                    SummaryRow(Color(0xFFF9C82B), "WhatsApp", vm.wa.sumOf { it.size })
+                    SummaryRow(Color(0xFF2E7D32), "Archivos para revisar", vm.large.sumOf { it.size })
+                    Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = { open(1); if (vm.hasPermission && !vm.busy) vm.scanJunk() },
                         modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -225,19 +267,13 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
             }
         }
         listOf(
-            listOf(Triple("💬", "WhatsApp", 6), Triple("📦", "Grandes", 2)),
-            listOf(Triple("👯", "Duplicados", 3), Triple("📱", "Apps", 4))
+            listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3)),
+            listOf(Triple("⏰", "Programar", 5), Triple("📱", "Apps", 4))
         ).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (icon, title, dest) ->
-                    Tile(icon, title, Modifier.weight(1f)) {
-                        open(dest)
-                        if (dest == 6 && vm.hasPermission && !vm.busy) vm.scanWhatsApp()
-                    }
-                }
+                row.forEach { (icon, title, dest) -> Tile(icon, title, Modifier.weight(1f)) { open(dest) } }
             }
         }
-        Tile("⏰", "Limpieza automática", Modifier.fillMaxWidth()) { open(5) }
     }
 }
 
