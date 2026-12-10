@@ -36,11 +36,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
@@ -64,6 +61,19 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.io.File
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+
+private val Blue = Color(0xFF1565C0)
+private val Green = Color(0xFF2E7D32)
 
 fun hasAllFiles(ctx: Context): Boolean =
     if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
@@ -98,7 +108,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF90CAF9))
+                else lightColorScheme(primary = Blue, background = Color(0xFFF2F4F7), surface = Color(0xFFF2F4F7))) {
                 App(vm, onRequestPermission = { requestAllFiles(this) }, onRequestNotif = { askNotif() })
             }
         }
@@ -114,36 +125,43 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Inicio" to "🏠", "Basura" to "🧹", "Grandes" to "📦", "Duplicados" to "👯", "Apps" to "📱")
+    val titles = listOf("OpenCleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp")
+    BackHandler(enabled = tab != 0) { tab = 0 }
 
-    Scaffold(bottomBar = {
-        NavigationBar {
-            tabs.forEachIndexed { i, (label, icon) ->
-                NavigationBarItem(
-                    selected = tab == i,
-                    onClick = { tab = i },
-                    icon = { Text(icon) },
-                    label = { Text(label, maxLines = 1) }
-                )
+    Scaffold(topBar = {
+        Surface(color = Blue, contentColor = Color.White) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (tab != 0) TextButton(onClick = { tab = 0 }) {
+                    Text("←", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                } else Spacer(Modifier.width(12.dp))
+                Text(titles[tab], style = MaterialTheme.typography.titleLarge)
             }
         }
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
-                tab in 1..3 && !vm.hasPermission -> PermissionCard(onRequestPermission)
-                tab == 0 -> HomeScreen(vm, onRequestNotif)
+                (tab in 1..3 || tab == 6) && !vm.hasPermission -> PermissionCard(onRequestPermission)
+                tab == 0 -> HomeScreen(vm) { tab = it }
                 tab == 1 -> FileListScreen(
-                    vm, "Archivos basura",
-                    "Temporales, APK sueltos, miniaturas y carpetas vacías.",
+                    vm, "Temporales, APK sueltos, miniaturas y carpetas vacías.",
                     vm.junk, vm.junkSel, vm::scanJunk
                 ) { vm.deleteSelected(vm.junkSel) }
                 tab == 2 -> FileListScreen(
-                    vm, "Archivos grandes",
-                    "Los 100 archivos de más de 50 MB. Tú decides cuáles borrar.",
+                    vm, "Los 100 archivos de más de 50 MB. Tú decides cuáles borrar.",
                     vm.large, vm.largeSel, vm::scanLarge
                 ) { vm.deleteSelected(vm.largeSel) }
                 tab == 3 -> DuplicatesScreen(vm)
-                else -> AppsScreen(vm)
+                tab == 4 -> AppsScreen(vm)
+                tab == 6 -> FileListScreen(
+                    vm, "Fotos, videos y GIF recibidos. Nada viene marcado: elige qué borrar.",
+                    vm.wa, vm.waSel, vm::scanWhatsApp
+                ) { vm.deleteSelected(vm.waSel) }
+                else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    AutoCleanCard(vm, onRequestNotif)
+                }
             }
         }
     }
@@ -170,66 +188,85 @@ fun PermissionCard(onRequest: () -> Unit) {
 }
 
 @Composable
-fun StatCard(title: String, detail: String, fraction: Float) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail)
-            LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+fun Ring(fraction: Float, label: String, detail: String) {
+    val color = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 18.dp.toPx()
+            val area = Size(size.width - w, size.height - w)
+            val origin = Offset(w / 2, w / 2)
+            drawArc(color.copy(alpha = 0.18f), 0f, 360f, false, origin, area, style = Stroke(w))
+            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, origin, area, style = Stroke(w, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
 @Composable
-fun HomeScreen(vm: MainViewModel, onRequestNotif: () -> Unit) {
+fun Tile(icon: String, title: String, modifier: Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(icon, style = MaterialTheme.typography.headlineMedium)
+            Text(title, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
     val ctx = LocalContext.current
-    val i = vm.info
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("OpenCleaner", style = MaterialTheme.typography.headlineMedium)
-        Text("Código abierto · sin anuncios · sin Internet", style = MaterialTheme.typography.bodyMedium)
-        if (i != null) {
+        vm.info?.let { i ->
             val used = i.storageTotal - i.storageFree
-            StatCard("Almacenamiento", "${Scanner.fmtSize(used)} usados de ${Scanner.fmtSize(i.storageTotal)}", Scanner.frac(used, i.storageTotal))
-            val ramUsed = i.ramTotal - i.ramFree
-            StatCard("Memoria RAM", "${Scanner.fmtSize(ramUsed)} en uso de ${Scanner.fmtSize(i.ramTotal)}", Scanner.frac(ramUsed, i.ramTotal))
-            StatCard("Batería", "${i.batteryPct}% · ${"%.1f".format(i.batteryTempC)} °C", i.batteryPct / 100f)
-            Text("${i.model} · Android ${i.android}", style = MaterialTheme.typography.bodySmall)
+            val f = Scanner.frac(used, i.storageTotal)
+            Ring(f, "${(f * 100).toInt()}%", "${Scanner.fmtSize(used)} de ${Scanner.fmtSize(i.storageTotal)}")
+            Text("RAM ${(Scanner.frac(i.ramTotal - i.ramFree, i.ramTotal) * 100).toInt()}%   |   Batería ${i.batteryPct}%   |   ${"%.1f".format(i.batteryTempC)} °C")
         }
-        AutoCleanCard(vm, onRequestNotif)
-        Button(onClick = { vm.clearOwnCache() }, enabled = !vm.busy) { Text("Limpiar caché de OpenCleaner") }
-        OutlinedButton(onClick = {
+        Button(
+            onClick = { open(1); if (vm.hasPermission && !vm.busy) vm.scanJunk() },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)
+        ) { Text("Analizar", style = MaterialTheme.typography.titleLarge) }
+        val half = @Composable { a: Triple<String, String, Int>, b: Triple<String, String, Int> ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(a, b).forEach { (icon, title, dest) -> Tile(icon, title, Modifier.weight(1f)) { open(dest) } }
+            }
+        }
+        Tile("💬", "Limpiar WhatsApp", Modifier.fillMaxWidth()) { open(6); if (vm.hasPermission && !vm.busy) vm.scanWhatsApp() }
+        half(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3))
+        half(Triple("📱", "Apps", 4), Triple("⏰", "Programar", 5))
+        TextButton(onClick = { vm.clearOwnCache() }, enabled = !vm.busy) { Text("Limpiar caché de OpenCleaner") }
+        TextButton(onClick = {
             try { ctx.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } catch (e: Exception) { }
         }) { Text("Ajustes de almacenamiento del sistema") }
-        Text(
-            "Nota: Android no permite a una app borrar la caché de otras apps. Usa la pestaña Apps → Info → Almacenamiento para hacerlo.",
-            style = MaterialTheme.typography.bodySmall
-        )
     }
 }
 
 @Composable
-fun Header(
-    title: String, hint: String, busy: Boolean, onScan: () -> Unit,
-    count: Int, bytes: Long, onDelete: () -> Unit
-) {
-    var confirm by remember { mutableStateOf(false) }
-    Column(Modifier.padding(16.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+fun Header(hint: String, busy: Boolean, onScan: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(hint, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onScan, enabled = !busy) { Text("Escanear") }
-            Button(
-                onClick = { confirm = true },
-                enabled = !busy && count > 0,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) { Text("Eliminar ($count · ${Scanner.fmtSize(bytes)})") }
-            if (busy) CircularProgressIndicator(Modifier.size(24.dp))
-        }
+        OutlinedButton(onClick = onScan, enabled = !busy) { Text("Analizar") }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+}
+
+@Composable
+fun CleanBar(busy: Boolean, count: Int, bytes: Long, onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Button(
+        onClick = { confirm = true },
+        enabled = !busy && count > 0,
+        modifier = Modifier.fillMaxWidth().padding(12.dp).height(52.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White)
+    ) { Text("Limpiar $count (${Scanner.fmtSize(bytes)})") }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
@@ -263,18 +300,32 @@ fun FileRow(path: String, size: Long, checked: Boolean, tag: String? = null, onT
 
 @Composable
 fun FileListScreen(
-    vm: MainViewModel, title: String, hint: String,
+    vm: MainViewModel, hint: String,
     list: List<FileItem>, sel: Sel, onScan: () -> Unit, onDelete: () -> Unit
 ) {
     val chosen = list.filter { it.path in sel.ids }
     Column(Modifier.fillMaxSize()) {
-        Header(title, hint, vm.busy, onScan, chosen.size, chosen.sumOf { it.size }, onDelete)
-        if (list.isEmpty() && !vm.busy) Text("Sin resultados. Pulsa Escanear.", Modifier.padding(16.dp))
-        LazyColumn {
-            items(list, key = { it.path }) { f ->
-                FileRow(f.path, f.size, f.path in sel.ids, f.category) { sel.toggle(f.path) }
+        Header(hint, vm.busy, onScan)
+        if (list.isEmpty() && !vm.busy) Text("Sin resultados. Pulsa Analizar.", Modifier.padding(16.dp))
+        LazyColumn(Modifier.weight(1f)) {
+            list.groupBy { it.category }.forEach { (category, files) ->
+                item(key = "cat:$category") {
+                    val ids = files.map { it.path }.toSet()
+                    val all = sel.ids.containsAll(ids)
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(all, { sel.ids = if (all) sel.ids - ids else sel.ids + ids })
+                            Text("${category ?: "Archivos"} (${files.size})", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(Scanner.fmtSize(files.sumOf { it.size }))
+                        }
+                    }
+                }
+                items(files, key = { it.path }) { f ->
+                    FileRow(f.path, f.size, f.path in sel.ids) { sel.toggle(f.path) }
+                }
             }
         }
+        CleanBar(vm.busy, chosen.size, chosen.sumOf { it.size }, onDelete)
     }
 }
 
@@ -283,12 +334,9 @@ fun DuplicatesScreen(vm: MainViewModel) {
     val count = vm.dups.sumOf { g -> g.files.count { it in vm.dupSel.ids } }
     val bytes = vm.dups.sumOf { g -> g.size * g.files.count { it in vm.dupSel.ids } }
     Column(Modifier.fillMaxSize()) {
-        Header(
-            "Duplicados", "Mismo contenido (SHA-256). Siempre se conserva una copia de cada grupo.",
-            vm.busy, vm::scanDups, count, bytes
-        ) { vm.deleteDuplicates() }
-        if (vm.dups.isEmpty() && !vm.busy) Text("Sin resultados. Pulsa Escanear.", Modifier.padding(16.dp))
-        LazyColumn {
+        Header("Mismo contenido (SHA-256). Siempre se conserva una copia de cada grupo.", vm.busy, vm::scanDups)
+        if (vm.dups.isEmpty() && !vm.busy) Text("Sin resultados. Pulsa Analizar.", Modifier.padding(16.dp))
+        LazyColumn(Modifier.weight(1f)) {
             vm.dups.forEach { g ->
                 item(key = "h" + g.files.first()) {
                     Text(
@@ -302,6 +350,7 @@ fun DuplicatesScreen(vm: MainViewModel) {
                 }
             }
         }
+        CleanBar(vm.busy, count, bytes) { vm.deleteDuplicates() }
     }
 }
 
@@ -311,7 +360,6 @@ fun AppsScreen(vm: MainViewModel) {
     LaunchedEffect(Unit) { if (vm.apps.isEmpty()) vm.loadApps() }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(16.dp)) {
-            Text("Aplicaciones", style = MaterialTheme.typography.headlineSmall)
             Text(
                 "Ordenadas por tamaño del APK. En ℹ️ → Almacenamiento puedes borrar la caché de cada app.",
                 style = MaterialTheme.typography.bodySmall
@@ -360,7 +408,7 @@ fun AutoCleanCard(vm: MainViewModel, onRequestNotif: () -> Unit) {
             }
             if (!vm.hasPermission) {
                 Text(
-                    "⚠️ Falta el permiso de acceso a archivos (se concede desde la pestaña Basura).",
+                    "⚠️ Falta el permiso de acceso a archivos (se concede desde Limpieza rápida).",
                     style = MaterialTheme.typography.bodySmall
                 )
             }

@@ -100,6 +100,24 @@ object Scanner {
         null
     }
 
+    /** Fotos, videos y GIF recibidos en WhatsApp y WhatsApp Business (no incluye "Sent"). */
+    fun scanWhatsApp(): List<FileItem> {
+        val ext = setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "3gp", "mkv", "mov")
+        val out = mutableListOf<FileItem>()
+        for ((app, pkg) in listOf("WhatsApp" to "com.whatsapp", "WhatsApp Business" to "com.whatsapp.w4b")) {
+            // Ruta actual y ruta antigua
+            for (base in listOf("Android/media/$pkg/$app/Media", "$app/Media")) {
+                for ((folder, kind) in listOf("Images" to "Fotos", "Video" to "Videos", "Animated Gifs" to "GIF")) {
+                    File(root(), "$base/$app $folder").walkTopDown()
+                        .onEnter { it.name != "Sent" }
+                        .filter { it.isFile && it.extension.lowercase() in ext }
+                        .forEach { out += FileItem(it.path, it.length(), "$app: $kind") }
+                }
+            }
+        }
+        return out.sortedByDescending { it.size }
+    }
+
     fun delete(paths: Collection<String>): DeleteResult {
         val rootPath = root().path + "/"
         val gone = mutableSetOf<String>()

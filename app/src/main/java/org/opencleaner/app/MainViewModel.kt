@@ -20,6 +20,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var info by mutableStateOf<DeviceInfo?>(null)
     var junk by mutableStateOf<List<FileItem>>(emptyList())
     var large by mutableStateOf<List<FileItem>>(emptyList())
+    var wa by mutableStateOf<List<FileItem>>(emptyList())
     var dups by mutableStateOf<List<DuplicateGroup>>(emptyList())
     var apps by mutableStateOf<List<AppItem>>(emptyList())
     var busy by mutableStateOf(false)
@@ -33,6 +34,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val junkSel = Sel()
     val largeSel = Sel()
     val dupSel = Sel()
+    val waSel = Sel()
 
     private fun work(block: suspend () -> Unit) {
         viewModelScope.launch {
@@ -62,7 +64,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = withContext(Dispatchers.IO) { AutoClean.run(getApplication<Application>()) }
         lastRun = Prefs.lastText(getApplication<Application>())
         message = if (s.skipped)
-            "Se limpió la caché de la app (${Scanner.fmtSize(s.bytes)}). Para limpiar archivos concede el permiso en la pestaña Basura."
+            "Se limpió la caché de la app (${Scanner.fmtSize(s.bytes)}). Para limpiar archivos concede el permiso en Limpieza rápida."
         else "Limpieza hecha: ${s.count} elementos · ${Scanner.fmtSize(s.bytes)} liberados"
         refreshInfo()
     }
@@ -78,6 +80,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun scanLarge() = work {
         large = withContext(Dispatchers.IO) { Scanner.scanLarge() }
         largeSel.ids = emptySet()
+    }
+
+    fun scanWhatsApp() = work {
+        wa = withContext(Dispatchers.IO) { Scanner.scanWhatsApp() }
+        waSel.ids = emptySet()
     }
 
     fun scanDups() = work {
@@ -108,6 +115,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val r = withContext(Dispatchers.IO) { Scanner.delete(paths) }
         junk = junk.filter { it.path !in r.gone }
         large = large.filter { it.path !in r.gone }
+        wa = wa.filter { it.path !in r.gone }
+        waSel.ids = waSel.ids - r.gone
         dups = dups.mapNotNull { g ->
             val left = g.files.filter { it !in r.gone }
             if (left.size > 1) g.copy(files = left) else null
