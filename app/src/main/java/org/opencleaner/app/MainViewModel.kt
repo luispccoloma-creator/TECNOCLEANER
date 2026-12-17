@@ -22,6 +22,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var large by mutableStateOf<List<FileItem>>(emptyList())
     var wa by mutableStateOf<List<FileItem>>(emptyList())
     var social by mutableStateOf<List<FileItem>>(emptyList())
+    var deep by mutableStateOf<List<FileItem>>(emptyList())
     var dups by mutableStateOf<List<DuplicateGroup>>(emptyList())
     var apps by mutableStateOf<List<AppItem>>(emptyList())
     var busy by mutableStateOf(false)
@@ -37,6 +38,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val dupSel = Sel()
     val waSel = Sel()
     val socialSel = Sel()
+    val deepSel = Sel()
 
     private fun work(block: suspend () -> Unit) {
         viewModelScope.launch {
@@ -94,6 +96,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         socialSel.ids = emptySet()
     }
 
+    fun scanDeep() = work {
+        val r = withContext(Dispatchers.IO) { Scanner.scanDeep() }
+        deep = r
+        // Todo viene marcado, menos la caché de Estados de WhatsApp (por si quieres guardar alguno)
+        deepSel.ids = r.filter { it.category != "Estados de WhatsApp (caché)" }.map { it.path }.toSet()
+    }
+
     fun scanDups() = work {
         val r = withContext(Dispatchers.IO) { Scanner.scanDuplicates() }
         dups = r
@@ -126,6 +135,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         waSel.ids = waSel.ids - r.gone
         social = social.filter { it.path !in r.gone }
         socialSel.ids = socialSel.ids - r.gone
+        deep = deep.filter { it.path !in r.gone }
+        deepSel.ids = deepSel.ids - r.gone
         dups = dups.mapNotNull { g ->
             val left = g.files.filter { it !in r.gone }
             if (left.size > 1) g.copy(files = left) else null

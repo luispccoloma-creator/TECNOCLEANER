@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp", "Redes y descargas")
+    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp", "Redes y descargas", "Limpieza profunda")
     BackHandler(enabled = tab != 0) { tab = 0 }
 
     Scaffold(topBar = {
@@ -175,7 +175,7 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
-                (tab in 1..3 || tab == 6 || tab == 7) && !vm.hasPermission -> PermissionCard(onRequestPermission)
+                (tab in 1..3 || tab in 6..8) && !vm.hasPermission -> PermissionCard(onRequestPermission)
                 tab == 0 -> HomeScreen(vm) { tab = it }
                 tab == 1 -> FileListScreen(
                     vm, "Temporales, APK sueltos, miniaturas y carpetas vacías.",
@@ -195,6 +195,10 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
                     vm, "Fotos y videos de TikTok, Instagram, Facebook y Descargas. Toca la miniatura para verlos. Nada viene marcado.",
                     vm.social, vm.socialSel, vm::scanSocial
                 ) { vm.deleteSelected(vm.socialSel) }
+                tab == 8 -> FileListScreen(
+                    vm, "Temporales, descargas incompletas, papelera, miniaturas, caché de apps, APK sueltos y carpetas vacías. Revisa y limpia.",
+                    vm.deep, vm.deepSel, vm::scanDeep
+                ) { vm.deleteSelected(vm.deepSel) }
                 else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     AutoCleanCard(vm, onRequestNotif)
                 }
@@ -274,13 +278,14 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
         listOf(
             listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3)),
             listOf(Triple("⏰", "Programar", 5), Triple("📱", "Apps", 4)),
-            listOf(Triple("📥", "Redes y descargas", 7))
+            listOf(Triple("📥", "Redes y descargas", 7), Triple("🧹", "Limpieza profunda", 8))
         ).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (icon, title, dest) ->
                     Tile(icon, title, Modifier.weight(1f)) {
                         open(dest)
                         if (dest == 7 && vm.hasPermission && !vm.busy) vm.scanSocial()
+                        if (dest == 8 && vm.hasPermission && !vm.busy) vm.scanDeep()
                     }
                 }
             }

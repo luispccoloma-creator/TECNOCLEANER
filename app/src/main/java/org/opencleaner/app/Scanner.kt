@@ -118,6 +118,37 @@ object Scanner {
         return out.sortedByDescending { it.size }
     }
 
+    /** Limpieza profunda: temporales, descargas incompletas, papelera, miniaturas, caché de apps y más. */
+    fun scanDeep(): List<FileItem> {
+        val out = mutableListOf<FileItem>()
+        val rootDir = root()
+        val mediaDir = rootDir.path.lowercase() + "/android/media/"
+        val partialExt = setOf("crdownload", "part", "partial", "download")
+        for (f in walk()) {
+            if (f.isFile) {
+                val ext = f.extension.lowercase()
+                val name = f.name.lowercase()
+                val lp = f.path.lowercase()
+                val cat = when {
+                    lp.contains("/.statuses/") -> "Estados de WhatsApp (caché)"
+                    name.startsWith(".trashed-") || lp.contains("/.trash/") ||
+                        lp.contains("/.trashbin/") -> "Papelera"
+                    ext in partialExt -> "Descargas incompletas"
+                    lp.contains("/.cache/") || (lp.startsWith(mediaDir) && lp.contains("/cache/")) -> "Caché de apps"
+                    lp.contains("/.thumbnails/") -> "Miniatura"
+                    ext in junkExt || name.endsWith("~") -> "Temporal"
+                    ext == "apk" -> "APK"
+                    else -> null
+                }
+                if (cat != null) out += FileItem(f.path, f.length(), cat)
+            } else if (f.isDirectory && f != rootDir) {
+                val children = f.list()
+                if (children != null && children.isEmpty()) out += FileItem(f.path, 0L, "Carpeta vacía")
+            }
+        }
+        return out.sortedByDescending { it.size }
+    }
+
     /** Fotos y videos de TikTok, Instagram, Facebook y de la carpeta Descargas. */
     fun scanSocial(): List<FileItem> {
         val videoExt = setOf("mp4", "3gp", "mkv", "mov", "webm", "avi")
