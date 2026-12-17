@@ -21,6 +21,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var junk by mutableStateOf<List<FileItem>>(emptyList())
     var large by mutableStateOf<List<FileItem>>(emptyList())
     var wa by mutableStateOf<List<FileItem>>(emptyList())
+    var social by mutableStateOf<List<FileItem>>(emptyList())
     var dups by mutableStateOf<List<DuplicateGroup>>(emptyList())
     var apps by mutableStateOf<List<AppItem>>(emptyList())
     var busy by mutableStateOf(false)
@@ -35,6 +36,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val largeSel = Sel()
     val dupSel = Sel()
     val waSel = Sel()
+    val socialSel = Sel()
 
     private fun work(block: suspend () -> Unit) {
         viewModelScope.launch {
@@ -87,6 +89,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         waSel.ids = emptySet()
     }
 
+    fun scanSocial() = work {
+        social = withContext(Dispatchers.IO) { Scanner.scanSocial() }
+        socialSel.ids = emptySet()
+    }
+
     fun scanDups() = work {
         val r = withContext(Dispatchers.IO) { Scanner.scanDuplicates() }
         dups = r
@@ -117,6 +124,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         large = large.filter { it.path !in r.gone }
         wa = wa.filter { it.path !in r.gone }
         waSel.ids = waSel.ids - r.gone
+        social = social.filter { it.path !in r.gone }
+        socialSel.ids = socialSel.ids - r.gone
         dups = dups.mapNotNull { g ->
             val left = g.files.filter { it !in r.gone }
             if (left.size > 1) g.copy(files = left) else null

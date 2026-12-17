@@ -118,6 +118,32 @@ object Scanner {
         return out.sortedByDescending { it.size }
     }
 
+    /** Fotos y videos de TikTok, Instagram, Facebook y de la carpeta Descargas. */
+    fun scanSocial(): List<FileItem> {
+        val videoExt = setOf("mp4", "3gp", "mkv", "mov", "webm", "avi")
+        val ext = videoExt + setOf("jpg", "jpeg", "png", "webp", "gif")
+        val sources = listOf(
+            "TikTok" to listOf("Movies/TikTok", "DCIM/TikTok", "Pictures/TikTok", "Download/TikTok"),
+            "Instagram" to listOf("Pictures/Instagram", "Movies/Instagram", "DCIM/Instagram", "Download/Instagram"),
+            "Facebook" to listOf("Pictures/Facebook", "Movies/Facebook", "DCIM/Facebook", "Download/Facebook"),
+            "Descargas" to listOf("Download")
+        )
+        val found = LinkedHashMap<String, FileItem>()
+        for ((name, dirs) in sources) {
+            for (d in dirs) {
+                val dir = File(root(), d)
+                if (!dir.isDirectory) continue
+                dir.walkTopDown()
+                    .filter { it.isFile && it.extension.lowercase() in ext }
+                    .forEach { f ->
+                        val kind = if (f.extension.lowercase() in videoExt) "Videos" else "Fotos"
+                        found.putIfAbsent(f.path, FileItem(f.path, f.length(), "$name: $kind"))
+                    }
+            }
+        }
+        return found.values.sortedByDescending { it.size }
+    }
+
     fun delete(paths: Collection<String>): DeleteResult {
         val rootPath = root().path + "/"
         val gone = mutableSetOf<String>()

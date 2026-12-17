@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp")
+    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp", "Redes y descargas")
     BackHandler(enabled = tab != 0) { tab = 0 }
 
     Scaffold(topBar = {
@@ -175,7 +175,7 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
-                (tab in 1..3 || tab == 6) && !vm.hasPermission -> PermissionCard(onRequestPermission)
+                (tab in 1..3 || tab == 6 || tab == 7) && !vm.hasPermission -> PermissionCard(onRequestPermission)
                 tab == 0 -> HomeScreen(vm) { tab = it }
                 tab == 1 -> FileListScreen(
                     vm, "Temporales, APK sueltos, miniaturas y carpetas vacías.",
@@ -191,6 +191,10 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
                     vm, "Fotos, videos y GIF recibidos. Nada viene marcado: elige qué borrar.",
                     vm.wa, vm.waSel, vm::scanWhatsApp
                 ) { vm.deleteSelected(vm.waSel) }
+                tab == 7 -> FileListScreen(
+                    vm, "Fotos y videos de TikTok, Instagram, Facebook y Descargas. Toca la miniatura para verlos. Nada viene marcado.",
+                    vm.social, vm.socialSel, vm::scanSocial
+                ) { vm.deleteSelected(vm.socialSel) }
                 else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     AutoCleanCard(vm, onRequestNotif)
                 }
@@ -257,6 +261,7 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
                         .background(Brush.horizontalGradient(listOf(Color(0xFFF9DC4B), Color(0xFFFF7A00))), CircleShape))
                     SummaryRow(Color(0xFF2F73F0), "Archivos innecesarios", junk)
                     SummaryRow(Color(0xFFF9C82B), "WhatsApp", vm.wa.sumOf { it.size })
+                    SummaryRow(Color(0xFFE91E63), "Redes y descargas", vm.social.sumOf { it.size })
                     SummaryRow(Color(0xFF2E7D32), "Archivos para revisar", vm.large.sumOf { it.size })
                     Spacer(Modifier.height(8.dp))
                     Button(
@@ -268,10 +273,16 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
         }
         listOf(
             listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3)),
-            listOf(Triple("⏰", "Programar", 5), Triple("📱", "Apps", 4))
+            listOf(Triple("⏰", "Programar", 5), Triple("📱", "Apps", 4)),
+            listOf(Triple("📥", "Redes y descargas", 7))
         ).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (icon, title, dest) -> Tile(icon, title, Modifier.weight(1f)) { open(dest) } }
+                row.forEach { (icon, title, dest) ->
+                    Tile(icon, title, Modifier.weight(1f)) {
+                        open(dest)
+                        if (dest == 7 && vm.hasPermission && !vm.busy) vm.scanSocial()
+                    }
+                }
             }
         }
     }
@@ -309,11 +320,16 @@ fun CleanBar(busy: Boolean, count: Int, bytes: Long, onDelete: () -> Unit) {
 @Composable
 fun FileRow(path: String, size: Long, checked: Boolean, tag: String? = null, onToggle: () -> Unit) {
     val f = File(path)
+    var viewing by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        if (isVideo(path) || isImage(path)) {
+            Thumb(path, Modifier.size(52.dp).clickable { viewing = true })
+            Spacer(Modifier.width(8.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -324,6 +340,7 @@ fun FileRow(path: String, size: Long, checked: Boolean, tag: String? = null, onT
         Spacer(Modifier.width(8.dp))
         Text(Scanner.fmtSize(size))
     }
+    if (viewing) MediaViewer(path, checked, onToggle) { viewing = false }
 }
 
 @Composable
