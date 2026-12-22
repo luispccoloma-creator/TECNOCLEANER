@@ -48,6 +48,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,9 @@ import androidx.compose.ui.text.font.FontWeight
 private val Blue = Color(0xFF1565C0)
 private val Green = Color(0xFF2E7D32)
 
+@Composable
+private fun barColor(): Color = if (isSystemInDarkTheme()) Color(0xFF1E1E1E) else Color.White
+
 fun hasAllFiles(ctx: Context): Boolean =
     if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
     else listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -117,9 +122,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
+            // Sigue el modo claro u oscuro del celular
+            val dark = isSystemInDarkTheme()
+            val colors = if (dark) darkColorScheme(
+                primary = Color(0xFF8AB4F8), background = Color(0xFF121212), surface = Color(0xFF121212)
+            ) else lightColorScheme(
                 primary = Color(0xFF2F73F0), background = Color(0xFFF7F9FC), surface = Color(0xFFF7F9FC)
-            )) {
+            )
+            SideEffect {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = !dark
+                bars.isAppearanceLightNavigationBars = !dark
+            }
+            MaterialTheme(colorScheme = colors) {
                 App(vm, onRequestPermission = { requestAllFiles(this) }, onRequestNotif = { askNotif() })
             }
         }
@@ -139,7 +154,7 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
     BackHandler(enabled = tab != 0) { tab = 0 }
 
     Scaffold(topBar = {
-        Surface(color = Color.White) {
+        Surface(color = barColor()) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -158,7 +173,7 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
         }
     }, bottomBar = {
         val ctx = LocalContext.current
-        NavigationBar(containerColor = Color.White) {
+        NavigationBar(containerColor = barColor()) {
             listOf(Triple("🏠", "Inicio", 0), Triple("💬", "WhatsApp", 6), Triple("🗄️", "Espacio", -1), Triple("📱", "Apps", 4))
                 .forEach { (icon, label, dest) ->
                     NavigationBarItem(
@@ -229,17 +244,17 @@ fun PermissionCard(onRequest: () -> Unit) {
 
 @Composable
 fun Tile(icon: String, title: String, modifier: Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(40.dp).background(Color(0xFFEBEDF0), CircleShape), contentAlignment = Alignment.Center) { Text(icon) }
-            Text(title, maxLines = 1, fontWeight = FontWeight.Bold)
+    Card(onClick = onClick, modifier = modifier, colors = CardDefaults.cardColors(containerColor = barColor())) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(36.dp).background(if (isSystemInDarkTheme()) Color(0xFF33363B) else Color(0xFFEBEDF0), CircleShape), contentAlignment = Alignment.Center) { Text(icon) }
+            Text(title, maxLines = 1, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 fun SummaryRow(dot: Color, label: String, bytes: Long) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).background(dot, CircleShape))
         Spacer(Modifier.width(8.dp))
         Text(label, Modifier.weight(1f))
@@ -252,35 +267,34 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
     LaunchedEffect(vm.hasPermission) { if (vm.hasPermission && vm.junk.isEmpty() && !vm.busy) vm.scanJunk() }
     val junk = vm.junk.sumOf { it.size }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         vm.info?.let { i ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = barColor())) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Espacio libre")
-                    Text(Scanner.fmtSize(i.storageFree), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    Text(Scanner.fmtSize(i.storageFree), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text("Libere hasta ${Scanner.fmtSize(junk)}")
-                    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(14.dp)
+                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(10.dp)
                         .background(Brush.horizontalGradient(listOf(Color(0xFFF9DC4B), Color(0xFFFF7A00))), CircleShape))
                     SummaryRow(Color(0xFF2F73F0), "Archivos innecesarios", junk)
                     SummaryRow(Color(0xFFF9C82B), "WhatsApp", vm.wa.sumOf { it.size })
                     SummaryRow(Color(0xFFE91E63), "Redes y descargas", vm.social.sumOf { it.size })
                     SummaryRow(Color(0xFF2E7D32), "Archivos para revisar", vm.large.sumOf { it.size })
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = { open(1); if (vm.hasPermission && !vm.busy) vm.scanJunk() },
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
                     ) { Text("LIMPIEZA RÁPIDA", fontWeight = FontWeight.Bold) }
                 }
             }
         }
         listOf(
-            listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3)),
-            listOf(Triple("⏰", "Programar", 5), Triple("📱", "Apps", 4)),
-            listOf(Triple("📥", "Redes y descargas", 7), Triple("🧹", "Limpieza profunda", 8))
+            listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3), Triple("⏰", "Programar", 5)),
+            listOf(Triple("📱", "Apps", 4), Triple("📥", "Redes", 7), Triple("🧹", "Profunda", 8))
         ).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (icon, title, dest) ->
                     Tile(icon, title, Modifier.weight(1f)) {
                         open(dest)
