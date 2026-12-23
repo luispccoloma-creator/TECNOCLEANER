@@ -485,48 +485,6 @@ fun AppsScreen(vm: MainViewModel) {
     }
 }
 
-/** Lista de tus apps para detenerlas. Android exige confirmar en la pantalla de cada app. */
-@Composable
-fun SuspendScreen(vm: MainViewModel) {
-    val ctx = LocalContext.current
-    LaunchedEffect(Unit) { if (vm.apps.isEmpty()) vm.loadApps() }
-    val mine = vm.apps.filter { !it.system && it.pkg != ctx.packageName }
-    // Se vuelve a revisar cada vez que regresas a la app
-    val stopped = remember(vm.resumeCount, vm.apps) {
-        mine.filter { a ->
-            runCatching {
-                val flags = ctx.packageManager.getApplicationInfo(a.pkg, 0).flags
-                flags and android.content.pm.ApplicationInfo.FLAG_STOPPED != 0
-            }.getOrDefault(false)
-        }.map { it.pkg }.toSet()
-    }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Toca «Detener» y luego «Forzar detención». La app queda suspendida hasta que la abras " +
-                    "otra vez. No detengas apps de las que esperas avisos o alarmas.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(onClick = {
-                runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-            }) { Text("Ajustes de ahorro de batería") }
-        }
-        LazyColumn {
-            items(mine.sortedBy { it.pkg in stopped }, key = { it.pkg }) { a ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(a.pkg)
-                    Spacer(Modifier.width(12.dp))
-                    Text(a.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (a.pkg in stopped) Text("Suspendida 🌙")
-                    else TextButton(onClick = {
-                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
-                    }) { Text("Detener") }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun AutoCleanCard(vm: MainViewModel, onRequestNotif: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
