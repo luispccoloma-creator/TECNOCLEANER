@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -32,6 +33,42 @@ fun UpdateButton() {
             busy = false
         }
     }) { Text(if (busy) "Descargando…" else "ACTUALIZAR") }
+}
+
+/** Al abrir la app, avisa si hay una versión nueva. Sin Internet no muestra nada. */
+@Composable
+fun UpdateOnStart() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var newVersion by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(Unit) {
+        newVersion = runCatching {
+            val json = withContext(Dispatchers.IO) { JSONObject(URL(LATEST).readText()) }
+            val remote = json.getString("tag_name").removePrefix("v").toLong()
+            @Suppress("DEPRECATION")
+            val local = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionCode.toLong()
+            remote.takeIf { it > local }
+        }.getOrNull()
+    }
+
+    newVersion?.let { v ->
+        AlertDialog(
+            onDismissRequest = { newVersion = null },
+            title = { Text("Hay una actualización") },
+            text = { Text("Salió la versión v$v de Tecno Cleaner. ¿Quieres instalarla ahora?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    newVersion = null
+                    toast(ctx, "Descargando actualización…")
+                    scope.launch {
+                        try { update(ctx) } catch (e: Exception) { toast(ctx, "No se pudo actualizar: ${e.message}") }
+                    }
+                }) { Text("Actualizar") }
+            },
+            dismissButton = { TextButton(onClick = { newVersion = null }) { Text("Después") } }
+        )
+    }
 }
 
 private fun toast(ctx: Context, m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()

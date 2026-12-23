@@ -158,6 +158,7 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
     var tab by remember { mutableIntStateOf(0) }
     val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp", "Redes y descargas", "Limpieza profunda", "Modo suspensión", "Multimedia")
     BackHandler(enabled = tab != 0) { tab = 0 }
+    UpdateOnStart()
 
     Scaffold(topBar = {
         Surface(color = barColor()) {
