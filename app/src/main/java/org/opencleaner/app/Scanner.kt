@@ -14,7 +14,7 @@ import java.security.MessageDigest
 
 data class FileItem(val path: String, val size: Long, val category: String)
 data class DuplicateGroup(val size: Long, val files: List<String>)
-data class AppItem(val name: String, val pkg: String, val apkSize: Long)
+data class AppItem(val name: String, val pkg: String, val apkSize: Long, val system: Boolean = false)
 data class DeleteResult(val count: Int, val bytes: Long, val gone: Set<String>)
 data class DeviceInfo(
     val storageTotal: Long, val storageFree: Long,
@@ -204,9 +204,9 @@ object Scanner {
     fun listApps(ctx: Context): List<AppItem> {
         val pm = ctx.packageManager
         return pm.getInstalledApplications(0)
-            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
-            .map { AppItem(pm.getApplicationLabel(it).toString(), it.packageName, File(it.sourceDir).length()) }
-            .sortedByDescending { it.apkSize }
+            .map { AppItem(pm.getApplicationLabel(it).toString(), it.packageName, File(it.sourceDir).length(), (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0) }
+            // Primero las que instalaste tú y después las del sistema
+            .sortedWith(compareBy<AppItem> { it.system }.thenByDescending { it.apkSize })
     }
 
     fun deviceInfo(ctx: Context): DeviceInfo {

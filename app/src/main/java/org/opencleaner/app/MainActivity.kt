@@ -82,6 +82,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Blue = Color(0xFF1565C0)
 private val Green = Color(0xFF2E7D32)
@@ -418,6 +423,26 @@ fun DuplicatesScreen(vm: MainViewModel) {
     }
 }
 
+/** Icono de la app instalada; se carga en segundo plano para que la lista no se trabe. */
+@Composable
+fun AppIcon(pkg: String) {
+    val ctx = LocalContext.current
+    val icon by produceState<ImageBitmap?>(null, pkg) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val drawable = ctx.packageManager.getApplicationIcon(pkg)
+                val bitmap = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+                drawable.setBounds(0, 0, 128, 128)
+                drawable.draw(android.graphics.Canvas(bitmap))
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Box(Modifier.size(44.dp)) {
+        icon?.let { Image(it, null, Modifier.fillMaxSize()) }
+    }
+}
+
 @Composable
 fun AppsScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
@@ -425,24 +450,27 @@ fun AppsScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                "Ordenadas por tamaño del APK. En ℹ️ → Almacenamiento puedes borrar la caché de cada app.",
+                "${vm.apps.size} apps: primero las tuyas y luego las del sistema, por tamaño del APK. En ℹ️ → Almacenamiento puedes borrar la caché de cada app.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
         LazyColumn {
             items(vm.apps, key = { it.pkg }) { a ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(a.pkg)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(a.pkg, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (a.system) "Sistema · ${a.pkg}" else a.pkg, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(Scanner.fmtSize(a.apkSize))
                     TextButton(onClick = {
                         ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
                     }) { Text("ℹ️") }
-                    TextButton(onClick = {
+                    // Las apps del sistema no se pueden desinstalar
+                    TextButton(enabled = !a.system, onClick = {
                         ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${a.pkg}")))
-                    }) { Text("🗑") }
+                    }) { Text(if (a.system) "" else "🗑") }
                 }
             }
         }
