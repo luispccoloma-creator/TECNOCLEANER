@@ -25,6 +25,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var deep by mutableStateOf<List<FileItem>>(emptyList())
     var dups by mutableStateOf<List<DuplicateGroup>>(emptyList())
     var apps by mutableStateOf<List<AppItem>>(emptyList())
+    var media by mutableStateOf<List<FileItem>>(emptyList())
+    var resumeCount by mutableStateOf(0)
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
 
@@ -39,6 +41,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val waSel = Sel()
     val socialSel = Sel()
     val deepSel = Sel()
+    val mediaSel = Sel()
 
     private fun work(block: suspend () -> Unit) {
         viewModelScope.launch {
@@ -103,6 +106,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         deepSel.ids = r.filter { it.category != "Estados de WhatsApp (caché)" }.map { it.path }.toSet()
     }
 
+    fun scanMedia() = work {
+        media = withContext(Dispatchers.IO) { Scanner.scanMedia() }
+        mediaSel.ids = emptySet()
+    }
+
     fun scanDups() = work {
         val r = withContext(Dispatchers.IO) { Scanner.scanDuplicates() }
         dups = r
@@ -135,6 +143,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         waSel.ids = waSel.ids - r.gone
         social = social.filter { it.path !in r.gone }
         socialSel.ids = socialSel.ids - r.gone
+        media = media.filter { it.path !in r.gone }
+        mediaSel.ids = mediaSel.ids - r.gone
         deep = deep.filter { it.path !in r.gone }
         deepSel.ids = deepSel.ids - r.gone
         dups = dups.mapNotNull { g ->

@@ -175,6 +175,26 @@ object Scanner {
         return found.values.sortedByDescending { it.size }
     }
 
+    /** Todas las fotos, videos y audios del almacenamiento (sin carpetas ocultas). */
+    fun scanMedia(): List<FileItem> {
+        val kinds = mapOf(
+            "Fotos" to setOf("jpg", "jpeg", "png", "webp", "gif", "heic"),
+            "Videos" to setOf("mp4", "3gp", "mkv", "mov", "webm", "avi"),
+            "Música y audios" to setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "amr")
+        )
+        val rootDir = root()
+        return walk().onEnterVisible(rootDir)
+            .mapNotNull { f ->
+                val ext = f.extension.lowercase()
+                kinds.entries.firstOrNull { ext in it.value }?.let { FileItem(f.path, f.length(), it.key) }
+            }
+            .sortedWith(compareBy<FileItem> { kinds.keys.indexOf(it.category) }.thenByDescending { it.size })
+            .toList()
+    }
+
+    private fun Sequence<File>.onEnterVisible(rootDir: File): Sequence<File> =
+        filter { it.isFile && !it.path.removePrefix(rootDir.path).contains("/.") }
+
     fun delete(paths: Collection<String>): DeleteResult {
         val rootPath = root().path + "/"
         val gone = mutableSetOf<String>()

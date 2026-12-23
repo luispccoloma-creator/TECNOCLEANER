@@ -149,13 +149,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.hasPermission = hasAllFiles(this)
         vm.refreshInfo()
+        vm.resumeCount++
     }
 }
 
 @Composable
 fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp", "Redes y descargas", "Limpieza profunda")
+    val titles = listOf("Tecno Cleaner", "Limpieza rápida", "Archivos grandes", "Duplicados", "Aplicaciones", "Programación", "WhatsApp", "Redes y descargas", "Limpieza profunda", "Modo suspensión", "Multimedia")
     BackHandler(enabled = tab != 0) { tab = 0 }
 
     Scaffold(topBar = {
@@ -195,7 +196,7 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
-                (tab in 1..3 || tab in 6..8) && !vm.hasPermission -> PermissionCard(onRequestPermission)
+                (tab in 1..3 || tab in 6..8 || tab == 10) && !vm.hasPermission -> PermissionCard(onRequestPermission)
                 tab == 0 -> HomeScreen(vm) { tab = it }
                 tab == 1 -> FileListScreen(
                     vm, "Temporales, APK sueltos, miniaturas y carpetas vacías.",
@@ -219,6 +220,11 @@ fun App(vm: MainViewModel, onRequestPermission: () -> Unit, onRequestNotif: () -
                     vm, "Temporales, descargas incompletas, papelera, miniaturas, caché de apps, APK sueltos y carpetas vacías. Revisa y limpia.",
                     vm.deep, vm.deepSel, vm::scanDeep
                 ) { vm.deleteSelected(vm.deepSel) }
+                tab == 9 -> SuspendScreen(vm)
+                tab == 10 -> FileListScreen(
+                    vm, "Todas tus fotos, videos y audios. Toca la miniatura para verlos. Nada viene marcado.",
+                    vm.media, vm.mediaSel, vm::scanMedia
+                ) { vm.deleteSelected(vm.mediaSel) }
                 else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     AutoCleanCard(vm, onRequestNotif)
                 }
@@ -296,8 +302,8 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
             }
         }
         listOf(
-            listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3), Triple("⏰", "Programar", 5)),
-            listOf(Triple("📱", "Apps", 4), Triple("📥", "Redes", 7), Triple("🧹", "Profunda", 8))
+            listOf(Triple("📦", "Grandes", 2), Triple("👯", "Duplicados", 3), Triple("⏰", "Programar", 5), Triple("📱", "Apps", 4)),
+            listOf(Triple("📥", "Redes", 7), Triple("🧹", "Profunda", 8), Triple("🌙", "Suspensión", 9), Triple("🎬", "Multimedia", 10))
         ).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (icon, title, dest) ->
@@ -305,6 +311,7 @@ fun HomeScreen(vm: MainViewModel, open: (Int) -> Unit) {
                         open(dest)
                         if (dest == 7 && vm.hasPermission && !vm.busy) vm.scanSocial()
                         if (dest == 8 && vm.hasPermission && !vm.busy) vm.scanDeep()
+                        if (dest == 10 && vm.hasPermission && !vm.busy) vm.scanMedia()
                     }
                 }
             }
@@ -471,6 +478,48 @@ fun AppsScreen(vm: MainViewModel) {
                     TextButton(enabled = !a.system, onClick = {
                         ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${a.pkg}")))
                     }) { Text(if (a.system) "" else "🗑") }
+                }
+            }
+        }
+    }
+}
+
+/** Lista de tus apps para detenerlas. Android exige confirmar en la pantalla de cada app. */
+@Composable
+fun SuspendScreen(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { if (vm.apps.isEmpty()) vm.loadApps() }
+    val mine = vm.apps.filter { !it.system && it.pkg != ctx.packageName }
+    // Se vuelve a revisar cada vez que regresas a la app
+    val stopped = remember(vm.resumeCount, vm.apps) {
+        mine.filter { a ->
+            runCatching {
+                val flags = ctx.packageManager.getApplicationInfo(a.pkg, 0).flags
+                flags and android.content.pm.ApplicationInfo.FLAG_STOPPED != 0
+            }.getOrDefault(false)
+        }.map { it.pkg }.toSet()
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Toca «Detener» y luego «Forzar detención». La app queda suspendida hasta que la abras " +
+                    "otra vez. No detengas apps de las que esperas avisos o alarmas.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(onClick = {
+                runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }) { Text("Ajustes de ahorro de batería") }
+        }
+        LazyColumn {
+            items(mine.sortedBy { it.pkg in stopped }, key = { it.pkg }) { a ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(a.pkg)
+                    Spacer(Modifier.width(12.dp))
+                    Text(a.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (a.pkg in stopped) Text("Suspendida 🌙")
+                    else TextButton(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
+                    }) { Text("Detener") }
                 }
             }
         }
